@@ -29,18 +29,13 @@
     </div>
   </div>
   <div class="guide"><span></span><span></span><span></span><span></span></div>
+  <p class="cam-hint">Apuntá a un cartel, menú o edificio y tocá el botón</p>
 
   <header class="topbar">
     <div class="brand"><b>JP</b>Cam <span class="jp">読む</span></div>
     <button class="chip" id="status-chip" aria-live="polite"><i class="dot"></i><span id="status-text">Preparando…</span></button>
     <button class="icon-btn" id="btn-history" aria-label="Historial">🕘</button>
   </header>
-
-  <div class="mode-row" role="radiogroup" aria-label="Dirección del texto">
-    <button class="seg active" data-mode="auto">Auto</button>
-    <button class="seg" data-mode="h">↔ Horizontal</button>
-    <button class="seg" data-mode="v">↕ Vertical</button>
-  </div>
 
   <div class="zoom-row hidden" id="zoom-row">
     <span>1×</span><input type="range" id="zoom" min="1" max="1" step="0.1" value="1"><span id="zoom-max">1×</span>
@@ -60,7 +55,7 @@
 <section id="scr-edit" class="screen">
   <header class="topbar solid">
     <button class="icon-btn" id="btn-edit-back" aria-label="Volver">←</button>
-    <div class="title">Marcá el texto</div>
+    <div class="title">Recortar</div>
     <button class="icon-btn" id="btn-edit-reset" aria-label="Seleccionar todo">⛶</button>
   </header>
   <div class="edit-stage" id="edit-stage">
@@ -69,18 +64,13 @@
     <div class="handle" data-i="2"></div><div class="handle" data-i="3"></div>
     <div class="loupe hidden" id="loupe"><canvas id="loupe-canvas" width="120" height="120"></canvas></div>
   </div>
-  <p class="hint">Arrastrá las 4 esquinas sobre el cartel. Si está en ángulo, se endereza solo.</p>
+  <p class="hint">Arrastrá las 4 esquinas sobre el cartel que te interesa. Si está en ángulo o en perspectiva, se endereza.</p>
   <div class="edit-tools">
     <button class="tool" id="btn-rot-l">⟲ 90°</button>
     <button class="tool" id="btn-rot-r">⟳ 90°</button>
-    <div class="mode-row inline" role="radiogroup" aria-label="Dirección del texto">
-      <button class="seg active" data-mode="auto">Auto</button>
-      <button class="seg" data-mode="h">↔</button>
-      <button class="seg" data-mode="v">↕</button>
-    </div>
   </div>
   <div class="edit-actions">
-    <button class="btn primary big" id="btn-analyze">Analizar</button>
+    <button class="btn primary big" id="btn-analyze">Analizar lo marcado</button>
   </div>
 </section>
 
@@ -110,6 +100,8 @@
         <div class="line-filter hidden" id="line-filter">Mostrando una línea · <button class="link" id="btn-all-lines">ver todo</button></div>
       </div>
 
+      <div class="card near hidden" id="near"></div>
+
       <div class="card">
         <div class="card-h">Texto detectado <span class="muted small" id="ocr-meta"></span></div>
         <textarea id="ocr-text" rows="3" spellcheck="false" lang="ja"></textarea>
@@ -135,12 +127,11 @@
       <div class="card">
         <div class="card-h">¿Salió mal? Probá así</div>
         <div class="row gap wrap">
-          <button class="btn small" data-retry="h">↔ Como horizontal</button>
-          <button class="btn small" data-retry="v">↕ Como vertical</button>
-          <button class="btn small" data-retry="raw">Sin enderezar</button>
-          <button class="btn small" id="btn-recrop">✂️ Recortar de nuevo</button>
+          <button class="btn small" id="btn-recrop">✂️ Recortar el cartel</button>
+          <button class="btn small" data-retry="detail">🔍 Buscar letra chica</button>
+          <button class="btn small" data-retry="rot">⟳ Girar la foto</button>
         </div>
-        <p class="muted small">Tip: acercate, que el texto ocupe buena parte del recuadro, y evitá reflejos. Una línea o un bloque por foto da los mejores resultados.</p>
+        <p class="muted small">Tip: si hay mucho texto o está lejos, recortá solo el cartel que te interesa o usá el zoom antes de sacar la foto.</p>
       </div>
     </div>
     <footer class="sign"><a href="https://jeanphillippe.com" target="_blank" rel="noopener"><img src="https://jeanphillippe.com/madeby-light.png" alt="Hecho en La Pampa por Jean Phillippe Studio" loading="lazy" onerror="this.parentNode.textContent='Hecho en La Pampa por Jean Phillippe Studio'"></a></footer>
@@ -155,12 +146,15 @@
     <button class="icon-btn" id="btn-hist-clear" aria-label="Borrar historial">🗑</button>
   </header>
   <div class="res-scroll">
+    <div class="card">
+      <label class="switch-row"><span><b>Usar mi ubicación</b><br><span class="small muted">Te dice a qué distancia y hacia dónde quedan las estaciones que nombra un cartel, la estación más cercana, y guarda dónde viste cada cosa. Funciona sin internet (GPS). Nada sale de tu teléfono.</span></span><input type="checkbox" id="opt-geo"></label>
+    </div>
     <div id="hist-list"></div>
     <div class="card about">
       <div class="card-h">Sobre JPCam</div>
-      <p class="small">Reconoce japonés horizontal y vertical con Tesseract, y lo interpreta con un diccionario japonés (JMdict, ~100.000 palabras, glosas en inglés), kanji con significados en español (KANJIDIC2) y un frasario propio en español para carteles, estaciones y menús. Todo corre en tu teléfono.</p>
+      <p class="small">Encuentra el texto en la foto y lo lee (horizontal o vertical) con PP-OCRv5, y lo interpreta con un diccionario japonés (JMdict, ~100.000 palabras, glosas en inglés), kanji con significados en español (KANJIDIC2) y un frasario propio en español para carteles, estaciones y menús, más 8.850 estaciones de tren y metro con su ubicación. Todo corre en tu teléfono.</p>
       <p class="small muted" id="about-status"></p>
-      <p class="small muted">Datos: JMdict y KANJIDIC2 © EDRDG (CC BY-SA 4.0), vía Langle. OCR: Tesseract.js (Apache 2.0).</p>
+      <p class="small muted">Datos: JMdict y KANJIDIC2 © EDRDG (CC BY-SA 4.0), vía Langle. OCR: PaddleOCR PP-OCRv5 (Apache 2.0) con ONNX Runtime Web (MIT). Estaciones: ekidata.jp y open-data-jp-railway-stations.</p>
     </div>
     <footer class="sign"><a href="https://jeanphillippe.com" target="_blank" rel="noopener"><img src="https://jeanphillippe.com/madeby-light.png" alt="Hecho en La Pampa por Jean Phillippe Studio" loading="lazy" onerror="this.parentNode.textContent='Hecho en La Pampa por Jean Phillippe Studio'"></a></footer>
   </div>
@@ -169,7 +163,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="data/frases.js"></script>
-<script src="vendor/tesseract.min.js"></script>
+<script src="vendor/ort/ort.wasm.min.js"></script>
 <script src="js/dict.js"></script>
 <script src="js/imgproc.js"></script>
 <script src="js/ocr.js"></script>

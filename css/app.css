@@ -123,3 +123,15 @@ textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--
 .toast{position:fixed;left:50%;bottom:calc(30px + var(--safe-b));transform:translate(-50%,30px);background:#222;border:1px solid var(--line);padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:88vw;text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .sign a{color:var(--mut);font-size:12px;text-decoration:none}
+
+.cam-hint{position:absolute;left:0;right:0;bottom:calc(136px + var(--safe-b));text-align:center;color:#fffd;font-size:13px;text-shadow:0 1px 4px #000;margin:0;z-index:4}
+.switch-row{display:flex;gap:14px;align-items:center;justify-content:space-between}
+.switch-row input{width:46px;height:26px;accent-color:var(--acc);flex:none}
+.near{background:linear-gradient(135deg,#112a1f,var(--panel) 60%);border-color:#1f4a35}
+.near .st{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px dashed #ffffff1c}
+.near .st:first-of-type{border-top:0}
+.near .st b{font-family:var(--jp)}
+.near a{color:var(--ok);text-decoration:none;white-space:nowrap}
+.quick .ql .lat{color:var(--mut);font-size:14px}
+.w .m a{color:var(--ok);text-decoration:none}
+.quick .st-q{font-size:15px;color:var(--ok)}

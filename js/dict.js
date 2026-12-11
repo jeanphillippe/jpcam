@@ -45,6 +45,17 @@
       const [k, on, kun, es, en] = line.split('\t');
       if (k) D.kanji.set(k, { on, kun, es, en });
     }
+    onStep && onStep('stations');
+    D.stations = new Map();
+    try {
+      const stxt = await fetchGz('data/stations.bin');
+      for (const line of stxt.split('\n')) {
+        const [n, r, lat, lon, nl] = line.split('\t');
+        if (!n) continue;
+        if (!D.stations.has(n)) D.stations.set(n, []);
+        D.stations.get(n).push({ n, r, lat: +lat, lon: +lon, lines: +nl });
+      }
+    } catch (e) { /* sin estaciones */ }
     onStep && onStep('dic');
     const txt = await fetchGz('data/dic.bin');
     let start = 0;
@@ -225,7 +236,8 @@
   function lookup(s) {
     const fr = getFrase(s);
     const e = lookupExact(s);
-    if (fr || e) return { fr, e };
+    const st = s.length >= 2 && D.stations ? D.stations.get(s) : null;
+    if (fr || e || st) return { fr, e, st };
     // deinflexión si termina en kana
     if (s.length >= 2 && isKana(s[s.length - 1])) {
       for (const c of deinflect(s)) {
@@ -295,10 +307,18 @@
         if (L === 1) cost += 0.45;
         if (e && e.base) cost += 0.1;
         if (e && e.fixed) cost += 0.25;
-        relax(L, cost, { t: 'word', s: sub, fr: r.fr, e });
+        if (!e && !r.fr && r.st) cost = 1.2;
+        if (r.st && (e || r.fr)) cost -= 0.05;
+        relax(L, cost, { t: 'word', s: sub, fr: r.fr, e, st: r.st });
       }
       const fz = fuzzy(run, p, 0, lineStart && p === 0);
       if (fz) relax(fz.L, 1.4, { t: 'word', s: fz.s, fr: fz.fr, e: lookupExact(fz.guess), guess: fz.guess, how: fz.how });
+      // katakana larga desconocida: nombre propio o palabra extranjera, mejor entera que partida en pedazos
+      if (isKata(run[p]) && (p === 0 || !isKata(run[p - 1]))) {
+        let q = p; while (q < n && (isKata(run[q]) || run[q] === 'ー')) q++;
+        const kw = run.slice(p, q);
+        if (kw.length >= 4 && !cachedLookup(kw)) relax(kw.length, 2.2, { t: 'kana', s: kw });
+      }
       const c = run[p];
       if (isKanji(c)) relax(1, 2.6, { t: 'kanji', s: c, k: D.kanji.get(c) });
       else relax(1, 3, { t: 'kana', s: c });
@@ -318,8 +338,16 @@
       const c = text[i];
       if (c === '\n') { toks.push({ t: 'nl' }); i++; continue; }
       if (/\s/.test(c)) { i++; continue; }
+      // teléfonos, horarios, distancias
+      const rest = text.slice(i);
+      const tel = rest.match(/^0\d{1,4}[-‐ー−－]\d{1,4}(?:[-‐ー−－]\d{2,4})?/);
+      if (tel) { toks.push({ t: 'tel', s: tel[0] }); i += tel[0].length; continue; }
+      const hr = rest.match(/^\d{1,2}[:：]\d{2}(?:[ \t]?[~〜～\-－ー][ \t]?\d{1,2}[:：]\d{2})?/);
+      if (hr) { toks.push({ t: 'hora', s: hr[0] }); i += hr[0].length; continue; }
+      const dm = rest.match(/^\d[\d,.]*[ \t]?(km|m|ｍ|メートル|キロ)(?![A-Za-z])/);
+      if (dm) { toks.push({ t: 'dist', s: dm[0], value: dm[0].replace(/[^\d.,]/g, ''), unit: /km|キロ/.test(dm[1]) ? 'km' : 'm' }); i += dm[0].length; continue; }
       // precios y números
-      const num = text.slice(i).match(/^[¥￥]?\s?\d[\d,.]*\s?(円|yen|YEN)?/);
+      const num = text.slice(i).match(/^[¥￥]?[ \t]?\d[\d,.]*[ \t]?(円|yen|YEN)?/);
       if (num && /\d/.test(num[0])) {
         const raw = num[0];
         const isPrice = /[¥￥]|円|yen/i.test(raw);
@@ -356,19 +384,24 @@
     if (!g) return '';
     return g.split(' | ')[0].split(';')[0].replace(/\(.*?\)/g, '').trim();
   }
+  function stationLabel(list) {
+    const r = (list.find(x => x.r) || {}).r;
+    return r ? 'Estación ' + r : 'Nombre de estación de tren o metro';
+  }
   function describe(tok) {
     // devuelve {jp, reading, romaji, es, en, kind, cat}
     if (tok.t === 'word') {
       const e = tok.e;
-      const reading = tok.fr ? tok.fr.r : (e ? (e.base && e.base !== e.key ? e.reading : e.reading) : '');
+      const reading = tok.fr ? tok.fr.r : (e ? e.reading : '');
+      const stR = tok.st && !tok.fr && !e ? ((tok.st.find(x => x.r) || {}).r || '') : '';
       const kanjiEs = (!tok.fr && tok.s.length === 1 && isKanji(tok.s)) ? (D.kanji.get(tok.s) || {}).es : '';
       return {
-        jp: tok.s, reading: reading || '', romaji: romaji(reading || tok.s),
-        es: tok.fr ? tok.fr.es : (kanjiEs || ''), en: e ? e.gloss : '',
-        cat: tok.fr ? tok.fr.cat : '', base: e && e.base ? e.key : '', fixed: e && e.fixed && !tok.guess ? e.fixed : '',
-        guess: tok.guess || '', how: tok.how || '',
+        jp: tok.s, reading: reading || '', romaji: stR ? stR.toLowerCase() : romaji(reading || tok.s),
+        es: tok.fr ? tok.fr.es : (kanjiEs || (tok.st && !e ? stationLabel(tok.st) : '')), en: e ? e.gloss : '',
+        cat: tok.fr ? tok.fr.cat : (tok.st && !e ? 'lugar' : ''), base: e && e.base ? e.key : '', fixed: e && e.fixed && !tok.guess ? e.fixed : '',
+        guess: tok.guess || '', how: tok.how || '', st: tok.st || null,
         particle: !tok.fr && e && (e.pos.includes('prt') || e.pos.includes('aux') || e.pos.includes('cop') || PARTICLES.has(tok.s)),
-        kind: tok.fr ? 'es' : 'en'
+        kind: tok.fr ? 'es' : (e ? 'en' : 'st')
       };
     }
     if (tok.t === 'kanji') {
@@ -385,6 +418,9 @@
       const fmt = Number(n).toLocaleString('es-AR');
       return { jp: tok.s, reading: '', romaji: '', es: fmt + ' yenes', en: '', kind: 'price', cat: 'dinero' };
     }
+    if (tok.t === 'tel') return { jp: tok.s, reading: '', romaji: '', es: /^0120|^0800/.test(tok.s) ? 'Teléfono gratuito (desde Japón)' : 'Número de teléfono', en: '', kind: 'price', cat: '' };
+    if (tok.t === 'hora') return { jp: tok.s, reading: '', romaji: '', es: 'Horario ' + tok.s.replace(/[~〜～\-－ー]/, ' a '), en: '', kind: 'price', cat: 'horario' };
+    if (tok.t === 'dist') return { jp: tok.s, reading: '', romaji: '', es: tok.value + ' ' + (tok.unit === 'km' ? 'km' : 'metros'), en: '', kind: 'price', cat: 'direccion' };
     if (tok.t === 'latin' && tok.fr) return { jp: tok.s, reading: '', romaji: '', es: tok.fr.es, en: '', kind: 'es', cat: tok.fr.cat };
     return null;
   }
@@ -427,7 +463,7 @@
     // lectura rápida, renglón por renglón
     const quickLines = [];
     let cur = [];
-    const flush = () => { if (cur.length) quickLines.push(cur.join(' · ')); cur = []; };
+    const flush = () => { quickLines.push(cur.join(' · ')); cur = []; };
     for (const t of toks) {
       if (t.t === 'nl') { flush(); continue; }
       const d = t._d;
@@ -439,7 +475,7 @@
     }
     flush();
     const coverage = jpChars ? covered / jpChars : 0;
-    return { tokens: toks, items, cat, catInfo: CAT[cat], quick: quickLines.join(' / '), quickLines, coverage, jpChars, prices };
+    return { tokens: toks, items, cat, catInfo: CAT[cat], quick: quickLines.filter(Boolean).join(' / '), quickLines, coverage, jpChars, prices };
   }
 
   window.JPDict = { D, load, analyze, segment, romaji, toHira, toKata, norm, cleanOCR, isJP, lookup, CAT };

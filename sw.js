@@ -1,11 +1,11 @@
 /* JPCam · service worker: todo queda guardado para funcionar sin conexión */
-const VERSION = 'jpcam-v1';
+const VERSION = 'jpcam-v2';
 const CORE = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/dict.js', 'js/imgproc.js', 'js/ocr.js',
-  'data/frases.js', 'data/dic.bin', 'data/kanji.bin',
-  'vendor/tesseract.min.js', 'vendor/worker.min.js',
-  'vendor/lang/jpn.traineddata.gz', 'vendor/lang/jpn_vert.traineddata.gz',
+  'data/frases.js', 'data/dic.bin', 'data/kanji.bin', 'data/stations.bin',
+  'vendor/ort/ort.wasm.min.js', 'vendor/ort/ort-wasm-simd-threaded.mjs', 'vendor/ort/ort-wasm-simd-threaded.wasm',
+  'vendor/ppocr/det.ort', 'vendor/ppocr/rec.onnx', 'vendor/ppocr/dict.bin',
   'icons/icon-192.png', 'icons/icon-512.png'
 ];
 self.addEventListener('install', e => {
