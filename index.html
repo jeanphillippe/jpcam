@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>JPCam · Leé japonés con la cámara</title>
+<meta name="description" content="Apuntá la cámara a un cartel, menú o edificio en japonés y entendé qué dice. Funciona sin conexión.">
+<meta name="theme-color" content="#0e0f12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JPCam">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- ══ CÁMARA ══ -->
+<section id="scr-cam" class="screen active">
+  <video id="video" playsinline muted autoplay></video>
+  <div id="cam-off" class="cam-off hidden">
+    <div class="cam-off-box">
+      <div class="big">📷</div>
+      <p id="cam-off-msg">No se pudo abrir la cámara.</p>
+      <button class="btn" id="btn-retry-cam">Reintentar</button>
+      <p class="muted small">También podés usar <b>Galería</b> o la cámara nativa con el botón de abajo a la izquierda.</p>
+    </div>
+  </div>
+  <div class="guide"><span></span><span></span><span></span><span></span></div>
+
+  <header class="topbar">
+    <div class="brand"><b>JP</b>Cam <span class="jp">読む</span></div>
+    <button class="chip" id="status-chip" aria-live="polite"><i class="dot"></i><span id="status-text">Preparando…</span></button>
+    <button class="icon-btn" id="btn-history" aria-label="Historial">🕘</button>
+  </header>
+
+  <div class="mode-row" role="radiogroup" aria-label="Dirección del texto">
+    <button class="seg active" data-mode="auto">Auto</button>
+    <button class="seg" data-mode="h">↔ Horizontal</button>
+    <button class="seg" data-mode="v">↕ Vertical</button>
+  </div>
+
+  <div class="zoom-row hidden" id="zoom-row">
+    <span>1×</span><input type="range" id="zoom" min="1" max="1" step="0.1" value="1"><span id="zoom-max">1×</span>
+  </div>
+
+  <footer class="cam-bar">
+    <label class="round-sm" aria-label="Elegir foto">
+      <input type="file" id="file" accept="image/*" hidden>
+      <span>🖼️</span><small>Galería</small>
+    </label>
+    <button class="shutter" id="btn-shoot" aria-label="Tomar imagen"><span></span></button>
+    <button class="round-sm" id="btn-torch" aria-label="Linterna"><span>🔦</span><small>Luz</small></button>
+  </footer>
+</section>
+
+<!-- ══ EDITOR ══ -->
+<section id="scr-edit" class="screen">
+  <header class="topbar solid">
+    <button class="icon-btn" id="btn-edit-back" aria-label="Volver">←</button>
+    <div class="title">Marcá el texto</div>
+    <button class="icon-btn" id="btn-edit-reset" aria-label="Seleccionar todo">⛶</button>
+  </header>
+  <div class="edit-stage" id="edit-stage">
+    <canvas id="edit-canvas"></canvas>
+    <div class="handle" data-i="0"></div><div class="handle" data-i="1"></div>
+    <div class="handle" data-i="2"></div><div class="handle" data-i="3"></div>
+    <div class="loupe hidden" id="loupe"><canvas id="loupe-canvas" width="120" height="120"></canvas></div>
+  </div>
+  <p class="hint">Arrastrá las 4 esquinas sobre el cartel. Si está en ángulo, se endereza solo.</p>
+  <div class="edit-tools">
+    <button class="tool" id="btn-rot-l">⟲ 90°</button>
+    <button class="tool" id="btn-rot-r">⟳ 90°</button>
+    <div class="mode-row inline" role="radiogroup" aria-label="Dirección del texto">
+      <button class="seg active" data-mode="auto">Auto</button>
+      <button class="seg" data-mode="h">↔</button>
+      <button class="seg" data-mode="v">↕</button>
+    </div>
+  </div>
+  <div class="edit-actions">
+    <button class="btn primary big" id="btn-analyze">Analizar</button>
+  </div>
+</section>
+
+<!-- ══ RESULTADO ══ -->
+<section id="scr-res" class="screen">
+  <header class="topbar solid">
+    <button class="icon-btn" id="btn-res-back" aria-label="Volver">←</button>
+    <div class="title">Resultado</div>
+    <button class="icon-btn" id="btn-res-cam" aria-label="Nueva foto">📷</button>
+  </header>
+  <div class="res-scroll">
+    <div class="res-img" id="res-img-wrap">
+      <canvas id="res-canvas"></canvas>
+      <div id="res-boxes"></div>
+    </div>
+
+    <div class="busy hidden" id="busy">
+      <div class="spinner"></div>
+      <div id="busy-text">Analizando…</div>
+      <div class="bar"><i id="busy-bar"></i></div>
+    </div>
+
+    <div id="res-body" class="hidden">
+      <div class="card what" id="what">
+        <div class="what-head"><span class="what-icon" id="what-icon">📝</span><div><div class="what-label" id="what-label"></div><div class="what-text" id="what-text"></div></div></div>
+        <div class="quick" id="quick"></div>
+        <div class="line-filter hidden" id="line-filter">Mostrando una línea · <button class="link" id="btn-all-lines">ver todo</button></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">Texto detectado <span class="muted small" id="ocr-meta"></span></div>
+        <textarea id="ocr-text" rows="3" spellcheck="false" lang="ja"></textarea>
+        <div class="row gap">
+          <button class="btn small" id="btn-relook">↻ Volver a interpretar</button>
+          <button class="btn small" id="btn-speak">🔊 Escuchar</button>
+          <button class="btn small" id="btn-copy">Copiar</button>
+        </div>
+        <div class="romaji" id="romaji"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">Palabra por palabra</div>
+        <div id="words"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">Traducción de la frase completa</div>
+        <div id="full-tr" class="full-tr muted small">Las palabras de arriba funcionan sin conexión. Para traducir la frase entera hace falta conexión (o un Chrome con traductor integrado).</div>
+        <button class="btn small" id="btn-full">🌐 Traducir frase completa</button>
+      </div>
+
+      <div class="card">
+        <div class="card-h">¿Salió mal? Probá así</div>
+        <div class="row gap wrap">
+          <button class="btn small" data-retry="h">↔ Como horizontal</button>
+          <button class="btn small" data-retry="v">↕ Como vertical</button>
+          <button class="btn small" data-retry="raw">Sin enderezar</button>
+          <button class="btn small" id="btn-recrop">✂️ Recortar de nuevo</button>
+        </div>
+        <p class="muted small">Tip: acercate, que el texto ocupe buena parte del recuadro, y evitá reflejos. Una línea o un bloque por foto da los mejores resultados.</p>
+      </div>
+    </div>
+    <footer class="sign"><a href="https://jeanphillippe.com" target="_blank" rel="noopener"><img src="https://jeanphillippe.com/madeby-light.png" alt="Hecho en La Pampa por Jean Phillippe Studio" loading="lazy" onerror="this.parentNode.textContent='Hecho en La Pampa por Jean Phillippe Studio'"></a></footer>
+  </div>
+</section>
+
+<!-- ══ HISTORIAL ══ -->
+<section id="scr-hist" class="screen">
+  <header class="topbar solid">
+    <button class="icon-btn" id="btn-hist-back" aria-label="Volver">←</button>
+    <div class="title">Historial</div>
+    <button class="icon-btn" id="btn-hist-clear" aria-label="Borrar historial">🗑</button>
+  </header>
+  <div class="res-scroll">
+    <div id="hist-list"></div>
+    <div class="card about">
+      <div class="card-h">Sobre JPCam</div>
+      <p class="small">Reconoce japonés horizontal y vertical con Tesseract, y lo interpreta con un diccionario japonés (JMdict, ~100.000 palabras, glosas en inglés), kanji con significados en español (KANJIDIC2) y un frasario propio en español para carteles, estaciones y menús. Todo corre en tu teléfono.</p>
+      <p class="small muted" id="about-status"></p>
+      <p class="small muted">Datos: JMdict y KANJIDIC2 © EDRDG (CC BY-SA 4.0), vía Langle. OCR: Tesseract.js (Apache 2.0).</p>
+    </div>
+    <footer class="sign"><a href="https://jeanphillippe.com" target="_blank" rel="noopener"><img src="https://jeanphillippe.com/madeby-light.png" alt="Hecho en La Pampa por Jean Phillippe Studio" loading="lazy" onerror="this.parentNode.textContent='Hecho en La Pampa por Jean Phillippe Studio'"></a></footer>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script src="data/frases.js"></script>
+<script src="vendor/tesseract.min.js"></script>
+<script src="js/dict.js"></script>
+<script src="js/imgproc.js"></script>
+<script src="js/ocr.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
